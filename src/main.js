@@ -19,6 +19,7 @@ const IKON = {
 let sekme = 'bugun', K = [], izin = null, sesDurum = 'hazir';
 
 /* ---------- Ortak ---------- */
+const basaKaydir = () => { const k = document.getElementById('kaydir'); if (k) k.scrollTop = 0; };
 function toast(m) {
   let el = $('#toast'); if (!el) { el = document.createElement('div'); el.id = 'toast'; el.setAttribute('role', 'status'); document.body.append(el); }
   el.textContent = m; el.className = 'goster'; clearTimeout(el._t); el._t = setTimeout(() => el.className = '', 2800);
@@ -65,14 +66,14 @@ async function isaretle(z, id, durum) {
 function iskelet() {
   document.getElementById('app').innerHTML = `
   <header><div class="w"><div><h1 id="baslik">Bugün</h1><p id="alt"></p></div></div></header>
-  <main class="w" id="ic"></main>
+  <main id="kaydir"><div class="w" id="ic"></div></main>
   <nav class="alt">
     <button data-s="bugun">${IKON.bugun}Bugün</button>
     <button data-s="ilaclar">${IKON.ilac}İlaçlarım</button>
     <button data-s="gecmis">${IKON.gecmis}Geçmiş</button>
     <button data-s="ayarlar">${IKON.ayar}Ayarlar</button>
   </nav>`;
-  $('nav.alt').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { sekme = b.dataset.s; ciz(); scrollTo(0, 0); } };
+  $('nav.alt').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { sekme = b.dataset.s; ciz(); basaKaydir(); } };
   $('#ic').onclick = icTik;
 }
 
@@ -347,7 +348,7 @@ async function basla() {
   setInterval(() => { if (sekme === 'bugun' && !acikModallar.length) bugunCiz(); }, 30000);
 }
 async function alarmKontrol() {
-  try { const r = await Ilac.acilisAlarmi(); if (r.zaman > 0) { sekme = 'bugun'; await yenile(); scrollTo(0, 0); } } catch { }
+  try { const r = await Ilac.acilisAlarmi(); if (r.zaman > 0) { sekme = 'bugun'; await yenile(); basaKaydir(); } } catch { }
 }
 if (native) {
   App.addListener('appStateChange', s => { if (s.isActive) { yenile(); alarmKontrol(); } });
