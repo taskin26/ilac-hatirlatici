@@ -18,7 +18,35 @@ export const saatYaz = ms => { const d = new Date(ms); return pad(d.getHours()) 
 export const BIRIMLER = ['tablet', 'kapsül', 'ml', 'damla', 'ölçek', 'puf', 'iğne', 'şase', 'adet', 'yama'];
 export const KULLANIM = ['Tok karnına', 'Aç karnına', 'Yemekle birlikte', 'Yatmadan önce', 'Fark etmez'];
 export const RENKLER = ['#e0453a', '#f08c1a', '#e8c41a', '#2e9e4f', '#2f7ae0', '#8a4fd6', '#d94f9e', '#7a7a7a'];
-export const miktarSayi = m => { const s = String(m || '').replace(',', '.').trim(); if (/^\d+\/\d+$/.test(s)) { const [a, b] = s.split('/'); return +a / +b; } const n = parseFloat(s); return isNaN(n) ? 1 : n; };
+// Dozu okunuşa uygun hale getirir: 1/4 → çeyrek, 0,5 → yarım, 1,5 → bir buçuk
+const SAYI = ['sıfır', 'bir', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi', 'sekiz', 'dokuz', 'on'];
+export function dozNormal(m) {
+  let s = String(m ?? '').trim().toLocaleLowerCase('tr').replace(/\s+/g, ' ');
+  if (!s) return '';
+  const k = s.replace(',', '.');
+  if (/^(1\/4|0?\.25|çeyrek|bir çeyrek)$/.test(k)) return 'çeyrek';
+  if (/^(1\/2|2\/4|0?\.5|yarım|yarim)$/.test(k)) return 'yarım';
+  if (/^(3\/4|0?\.75|üç çeyrek|uc ceyrek)$/.test(k)) return 'üç çeyrek';
+  let r = k.match(/^(\d+)(?:\.5| 1\/2| buçuk)$/);
+  if (r && +r[1] <= 10) return SAYI[+r[1]] + ' buçuk';
+  r = k.match(/^(\d+)\.25$/); if (r && +r[1] <= 10) return SAYI[+r[1]] + ' çeyrek';
+  if (/^\d+(\.0+)?$/.test(k)) return String(parseInt(k, 10));
+  return String(m).trim();
+}
+export function miktarSayi(m) {
+  const s = String(m ?? '').trim().toLocaleLowerCase('tr').replace(',', '.');
+  if (!s || s === 'yok') return 0;
+  if (s === 'çeyrek') return 0.25;
+  if (s === 'yarım') return 0.5;
+  if (s === 'üç çeyrek') return 0.75;
+  let r = s.match(/^(\S+) (buçuk|çeyrek)$/);
+  if (r) { const i = SAYI.indexOf(r[1]); const n = i >= 0 ? i : parseFloat(r[1]); return (isNaN(n) ? 0 : n) + (r[2] === 'buçuk' ? 0.5 : 0.25); }
+  if (/^\d+\/\d+$/.test(s)) { const [a, b] = s.split('/'); return +a / +b; }
+  const i = SAYI.indexOf(s); if (i >= 0) return i;
+  const n = parseFloat(s); return isNaN(n) ? 1 : n;
+}
+export const gunDozluMu = il => !!(il.gunDoz && Object.keys(il.gunDoz).length);
+export const gunMiktar = (il, tarih) => gunDozluMu(il) ? (il.gunDoz[new Date(tarih + 'T12:00').getDay()] || '') : il.miktar;
 export const yeniId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 // ---------- Kalıcı veri ----------
@@ -78,7 +106,7 @@ export function stokGuncelle(kayitlar) {
     if (D.sayilan[anahtar]) continue;
     D.sayilan[anahtar] = 1; degisti = true;
     const il = D.ilaclar.find(i => i.id === k.id);
-    if (il && il.stok !== '' && il.stok != null && !isNaN(+il.stok)) il.stok = Math.max(0, Math.round((+il.stok - miktarSayi(il.miktar)) * 100) / 100);
+    if (il && il.stok !== '' && il.stok != null && !isNaN(+il.stok)) il.stok = Math.max(0, Math.round((+il.stok - miktarSayi(k.miktar || il.miktar)) * 100) / 100);
   }
   // Eski sayaçları temizle (60 günden eski)
   const sinir = Date.now() - 60 * 864e5;
@@ -92,6 +120,7 @@ export function gunUygun(il, tarih) {
   if (il.aktif === false) return false;
   if (il.bas && tarih < il.bas) return false;
   if (il.bit && tarih > il.bit) return false;
+  if (gunDozluMu(il)) { const m = gunMiktar(il, tarih); return !!m && m !== 'yok'; }
   if (!il.gunler || !il.gunler.length) return true;
   return il.gunler.includes(new Date(tarih + 'T12:00').getDay());
 }
@@ -101,7 +130,7 @@ export function gununDozlari(tarih, ilaclar = D.ilaclar) {
   const out = [];
   for (const il of ilaclar) {
     if (!gunUygun(il, tarih)) continue;
-    for (const s of il.saatler || []) out.push({ z: saatMs(tarih, s), saat: s, il });
+    for (const s of il.saatler || []) out.push({ z: saatMs(tarih, s), saat: s, il, tarih });
   }
   return out.sort((a, b) => a.z - b.z || a.il.ad.localeCompare(b.il.ad, 'tr'));
 }
@@ -116,11 +145,12 @@ export function sonrakiDoz(ilaclar = D.ilaclar) {
   return null;
 }
 
-export const dozYazi = il => [il.miktar && `${il.miktar} ${il.birim || ''}`.trim(), il.kullanim && il.kullanim !== 'Fark etmez' ? il.kullanim.toLocaleLowerCase('tr') : ''].filter(Boolean).join(', ');
+export const dozYazi = (il, tarih) => { const gd = !tarih && gunDozluMu(il), m = tarih ? gunMiktar(il, tarih) : il.miktar; return [gd ? `Doz güne göre (${il.birim || ''})` : m && `${m} ${il.birim || ''}`.trim(), il.kullanim && il.kullanim !== 'Fark etmez' ? il.kullanim.toLocaleLowerCase('tr') : ''].filter(Boolean).join(', '); };
 
 export function kalanGun(il) {
   if (il.stok === '' || il.stok == null || isNaN(+il.stok)) return null;
-  const gunluk = (il.saatler || []).length * miktarSayi(il.miktar) * ((il.gunler && il.gunler.length) ? il.gunler.length / 7 : 1);
+  const haftalik = gunDozluMu(il) ? [0, 1, 2, 3, 4, 5, 6].reduce((t, g) => t + miktarSayi(il.gunDoz[g] || ''), 0) : miktarSayi(il.miktar) * ((il.gunler && il.gunler.length) ? il.gunler.length : 7);
+  const gunluk = (il.saatler || []).length * haftalik / 7;
   return gunluk > 0 ? Math.floor(+il.stok / gunluk) : null;
 }
 

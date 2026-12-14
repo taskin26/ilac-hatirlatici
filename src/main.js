@@ -6,7 +6,7 @@ import './style.css';
 import { App } from '@capacitor/app';
 import {
   native, $, $$, esc, bugun, tarihEkle, tarihYaz, saatYaz, GUNLER, GK, BIRIMLER, KULLANIM, RENKLER, yeniId,
-  D, yukle, kaydet, Ilac, senkronla, kayitlariAl, stokGuncelle, gununDozlari, sonrakiDoz, dozYazi, kalanGun, sureYaz, miktarSayi
+  D, yukle, kaydet, dozNormal, gunDozluMu, Ilac, senkronla, kayitlariAl, stokGuncelle, gununDozlari, sonrakiDoz, dozYazi, kalanGun, sureYaz, miktarSayi
 } from './veri.js';
 
 const IKON = {
@@ -18,6 +18,7 @@ const IKON = {
 
 let sekme = 'bugun', K = [], izin = null, sesDurum = 'hazir';
 
+const HAZIR_DOZ = ['çeyrek', 'yarım', 'üç çeyrek', '1', 'bir buçuk', '2'];
 /* ---------- Ortak ---------- */
 const basaKaydir = () => { const k = document.getElementById('kaydir'); if (k) k.scrollTop = 0; };
 function toast(m) {
@@ -111,7 +112,7 @@ function bugunCiz() {
   if (simdi.length) {
     const z = simdi[0].z;
     html += `<div class="kart simdi"><h2>Şimdi içilecek</h2><p style="margin:0">${saatYaz(z)} ilaçları</p>
-      ${simdi.map(d => `<div class="doz"><div><b style="font-size:20px"><span class="hap" style="background:${esc(d.il.renk)}"></span>${esc(d.il.ad)}</b><br>${esc(dozYazi(d.il))}${d.il.not ? '<br><small>' + esc(d.il.not) + '</small>' : ''}</div><button class="btn kucuk" data-ic="${d.z}|${esc(d.il.id)}">İçtim</button></div>`).join('')}
+      ${simdi.map(d => `<div class="doz"><div><b style="font-size:20px"><span class="hap" style="background:${esc(d.il.renk)}"></span>${esc(d.il.ad)}</b><br>${esc(dozYazi(d.il, d.tarih))}${d.il.not ? '<br><small>' + esc(d.il.not) + '</small>' : ''}</div><button class="btn kucuk" data-ic="${d.z}|${esc(d.il.id)}">İçtim</button></div>`).join('')}
       ${simdi.length > 1 ? `<button class="btn tam" style="margin-top:12px" data-hepsi="${simdi.map(d => d.z + '|' + d.il.id).join(',')}">✓ Hepsini içtim</button>` : ''}
     </div>`;
   }
@@ -119,7 +120,7 @@ function bugunCiz() {
     const kalan = sonraki.z - Date.now();
     html += `<div class="kart sonraki" style="margin-top:14px"><p style="margin:0 0 6px;font-weight:700">Sıradaki ilaç · ${esc(sureYaz(kalan))}</p>
       <div style="display:flex;gap:16px;align-items:center"><div class="saat">${saatYaz(sonraki.z)}</div>
-      <div>${sonraki.dozlar.map(d => `<div><span class="hap" style="background:${esc(d.il.renk)}"></span><b>${esc(d.il.ad)}</b> <span class="mut">${esc(dozYazi(d.il))}</span></div>`).join('')}</div></div>
+      <div>${sonraki.dozlar.map(d => `<div><span class="hap" style="background:${esc(d.il.renk)}"></span><b>${esc(d.il.ad)}</b> <span class="mut">${esc(dozYazi(d.il, d.tarih))}</span></div>`).join('')}</div></div>
       ${new Date(sonraki.z).toDateString() !== new Date().toDateString() ? `<p class="mut kucukyazi" style="margin:8px 0 0">${esc(tarihYaz(ymdYerel(sonraki.z)))}</p>` : ''}</div>`;
   }
   if (dozlar.length) {
@@ -127,7 +128,7 @@ function bugunCiz() {
       const du = dozDurumu(d), k = kayitBul(d.z, d.il.id);
       const etiket = { icildi: `<span class="etiket icildi">✓ İçildi${k?.t ? ' ' + saatYaz(k.t) : ''}</span>`, atlandi: '<span class="etiket atlandi">Atlandı</span>', kacti: '<span class="etiket kacti">Kaçırıldı</span>', simdi: '<span class="etiket kacti">Saati geldi</span>', gelecek: '' }[du];
       const btn = du === 'gelecek' || du === 'simdi' || du === 'kacti' ? `<button class="btn kucuk ${du === 'gelecek' ? 'ikincil' : ''}" data-ic="${d.z}|${esc(d.il.id)}">İçtim</button>` : `<button class="btn kucuk ikincil" data-geri="${d.z}|${esc(d.il.id)}" aria-label="Geri al">↺</button>`;
-      return `<div class="doz-satir"><div class="s">${esc(d.saat)}</div><div class="bu"><b><span class="hap" style="background:${esc(d.il.renk)}"></span>${esc(d.il.ad)}</b><span class="mut kucukyazi">${esc(dozYazi(d.il))}</span><div style="margin-top:4px">${etiket}</div></div>${btn}</div>`;
+      return `<div class="doz-satir"><div class="s">${esc(d.saat)}</div><div class="bu"><b><span class="hap" style="background:${esc(d.il.renk)}"></span>${esc(d.il.ad)}</b><span class="mut kucukyazi">${esc(dozYazi(d.il, d.tarih))}</span><div style="margin-top:4px">${etiket}</div></div>${btn}</div>`;
     }).join('')}</div>`;
   } else if (D.ilaclar.length) html += `<div class="kart" style="margin-top:14px"><p style="margin:0">Bugün için planlanmış ilaç yok.</p></div>`;
   const azalan = D.ilaclar.filter(il => il.aktif !== false && kalanGun(il) !== null && kalanGun(il) <= (+il.stokUyari || 5));
@@ -138,6 +139,7 @@ const ymdYerel = ms => { const d = new Date(ms); return d.getFullYear() + '-' + 
 
 /* ---------- İlaçlar ---------- */
 function gunlerYazi(il) {
+  if (gunDozluMu(il)) return [1, 2, 3, 4, 5, 6, 0].map(g => GK[g] + ' ' + (il.gunDoz[g] && il.gunDoz[g] !== 'yok' ? il.gunDoz[g] : '—')).join(' · ');
   if (!il.gunler || !il.gunler.length || il.gunler.length === 7) return 'Her gün';
   return il.gunler.slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map(g => GK[g]).join(', ');
 }
@@ -160,13 +162,17 @@ function ilacFormu(id) {
   const sureGun = il.bit ? Math.round((new Date(il.bit + 'T12:00') - new Date(il.bas + 'T12:00')) / 864e5) + 1 : '';
   const m = modal(eski ? 'İlacı düzenle' : 'Yeni ilaç', `<form class="form" id="f" novalidate>
     <label>İlacın adı<input id="ad" value="${esc(il.ad)}" placeholder="Örn. Coraspin 100 mg" autocomplete="off"></label>
-    <div class="iki"><label>Doz<input id="miktar" inputmode="decimal" value="${esc(il.miktar)}" placeholder="1"></label>
+    <div class="iki"><label id="dozAlan">Doz<input id="miktar" value="${esc(il.miktar)}" placeholder="1, yarım, çeyrek" autocomplete="off"></label>
       <label>Birim<select id="birim">${BIRIMLER.map(b => `<option ${b === il.birim ? 'selected' : ''}>${b}</option>`).join('')}</select></label></div>
+    <div class="cipler" id="dozHazir">${HAZIR_DOZ.map(d => `<button type="button" class="cip" data-doz="${esc(d)}">${esc(d)}</button>`).join('')}</div>
     <div class="grup"><span>Nasıl alınacak?</span><div class="cipler" id="kul">${KULLANIM.map(k => `<button type="button" class="cip" data-k="${esc(k)}" aria-pressed="${il.kullanim === k}">${esc(k)}</button>`).join('')}</div></div>
     <label>Ek not (isteğe bağlı)<input id="not" value="${esc(il.not)}" placeholder="Örn. bol su ile için" maxlength="80"></label>
     <div class="grup"><span>Günde kaç kez?</span><div class="cipler" id="sik">${[1, 2, 3, 4].map(n => `<button type="button" class="cip" data-n="${n}" aria-pressed="${il.saatler.length === n}">${n} kez</button>`).join('')}</div></div>
     <div class="grup"><span>Saatler</span><div class="saatler" id="saatler"></div><button type="button" class="btn ikincil kucuk" id="saatEkle" style="justify-self:start">+ Saat ekle</button></div>
-    <div class="grup"><span>Hangi günler?</span><div class="cipler" id="gunsec"><button type="button" class="cip" data-her aria-pressed="${!il.gunler.length}">Her gün</button>${[1, 2, 3, 4, 5, 6, 0].map(g => `<button type="button" class="cip" data-g="${g}" aria-pressed="${il.gunler.includes(g)}">${GK[g]}</button>`).join('')}</div></div>
+    <div class="grup"><span>Hangi günler?</span>
+      <label style="display:flex;align-items:center;gap:12px;font-weight:600"><input type="checkbox" id="gunDozAc" style="width:28px;height:28px;min-height:0" ${gunDozluMu(il) ? 'checked' : ''}>Günlere göre doz farklı (örn. bazı günler yarım, bazı günler çeyrek)</label>
+      <div id="gunDozTablo" class="kart" style="padding:10px 14px" ${gunDozluMu(il) ? '' : 'hidden'}></div>
+      <div class="cipler" id="gunsec" ${gunDozluMu(il) ? 'hidden' : ''}><button type="button" class="cip" data-her aria-pressed="${!il.gunler.length}">Her gün</button>${[1, 2, 3, 4, 5, 6, 0].map(g => `<button type="button" class="cip" data-g="${g}" aria-pressed="${il.gunler.includes(g)}">${GK[g]}</button>`).join('')}</div></div>
     <div class="iki"><label>Başlangıç<input id="bas" type="date" value="${esc(il.bas)}"></label>
       <label>Kaç gün kullanılacak?<input id="sure" inputmode="numeric" value="${esc(sureGun)}" placeholder="Süresiz"></label></div>
     <div class="iki"><label>Elinizdeki adet<input id="stok" inputmode="decimal" value="${esc(il.stok)}" placeholder="İsteğe bağlı"></label>
@@ -183,11 +189,28 @@ function ilacFormu(id) {
     $$('#sik .cip', el).forEach(b => b.setAttribute('aria-pressed', il.saatler.length === +b.dataset.n));
   };
   saatCiz();
+  const gunDozCiz = () => {
+    $('#gunDozTablo', el).innerHTML = [1, 2, 3, 4, 5, 6, 0].map(g => {
+      const v = il.gunDoz?.[g] || 'yok';
+      const ops = [['yok', 'İçmeyecek'], ...HAZIR_DOZ.map(d => [d, d])];
+      if (!ops.some(o => o[0] === v)) ops.push([v, v]);
+      return `<div class="izin" style="padding:8px 0"><b style="width:110px;flex:none">${GUNLER[g]}</b><select data-gd="${g}" aria-label="${GUNLER[g]} dozu">${ops.map(([k, t]) => `<option value="${esc(k)}" ${k === v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>`;
+    }).join('');
+  };
+  if (gunDozluMu(il)) gunDozCiz();
+  $('#dozAlan', el).hidden = gunDozluMu(il); $('#dozHazir', el).hidden = gunDozluMu(il);
+  $('#gunDozAc', el).onchange = e => {
+    const ac = e.target.checked;
+    if (ac) { const m = dozNormal($('#miktar', el).value) || '1'; il.gunDoz = {}; for (let g = 0; g < 7; g++) il.gunDoz[g] = (!il.gunler.length || il.gunler.includes(g)) ? m : 'yok'; gunDozCiz(); }
+    else il.gunDoz = {};
+    $('#gunDozTablo', el).hidden = !ac; $('#gunsec', el).hidden = ac; $('#dozAlan', el).hidden = ac; $('#dozHazir', el).hidden = ac;
+  };
   const VARS = { 1: ['09:00'], 2: ['09:00', '21:00'], 3: ['08:00', '14:00', '20:00'], 4: ['08:00', '12:00', '16:00', '20:00'] };
   el.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
-    if (d.k) { il.kullanim = d.k; $$('#kul .cip', el).forEach(x => x.setAttribute('aria-pressed', x === b)); }
+    if (d.doz) { $('#miktar', el).value = d.doz; }
+    else if (d.k) { il.kullanim = d.k; $$('#kul .cip', el).forEach(x => x.setAttribute('aria-pressed', x === b)); }
     else if (d.n) { il.saatler = [...VARS[d.n]]; saatCiz(); }
     else if (d.sil !== undefined) { il.saatler.splice(+d.sil, 1); saatCiz(); }
     else if (b.id === 'saatEkle') { il.saatler.push('12:00'); saatCiz(); }
@@ -199,11 +222,14 @@ function ilacFormu(id) {
     }
     else if (d.r) { il.renk = d.r; $$('#renk .renk', el).forEach(x => x.setAttribute('aria-pressed', x === b)); }
   });
-  el.addEventListener('change', e => { if (e.target.dataset.i !== undefined) il.saatler[+e.target.dataset.i] = e.target.value; });
+  el.addEventListener('change', e => {
+    if (e.target.dataset.i !== undefined) il.saatler[+e.target.dataset.i] = e.target.value;
+    if (e.target.dataset.gd !== undefined) { il.gunDoz = il.gunDoz || {}; il.gunDoz[e.target.dataset.gd] = e.target.value; }
+  });
   $('#f', el).onsubmit = async e => {
     e.preventDefault();
     const h = $('#hata', el);
-    il.ad = $('#ad', el).value.trim(); il.miktar = $('#miktar', el).value.trim(); il.birim = $('#birim', el).value; il.not = $('#not', el).value.trim();
+    il.ad = $('#ad', el).value.trim(); il.miktar = dozNormal($('#miktar', el).value); il.birim = $('#birim', el).value; il.not = $('#not', el).value.trim();
     il.bas = $('#bas', el).value || bugun();
     const sure = parseInt($('#sure', el).value, 10);
     il.bit = sure > 0 ? tarihEkle(il.bas, sure - 1) : '';
@@ -214,7 +240,15 @@ function ilacFormu(id) {
     if (!il.ad) return h.textContent = 'İlacın adını yazın.';
     if (!il.saatler.length) return h.textContent = 'En az bir saat seçin.';
     if (st !== '' && isNaN(il.stok)) return h.textContent = 'Adet bir sayı olmalı.';
-    if (!miktarSayi(il.miktar)) return h.textContent = 'Dozu yazın (örn. 1 ya da 1/2).';
+    if ($('#gunDozAc', el).checked) {
+      const gd = {}; for (let g = 0; g < 7; g++) gd[g] = dozNormal(il.gunDoz?.[g] || 'yok') || 'yok';
+      il.gunDoz = gd; il.gunler = [0, 1, 2, 3, 4, 5, 6].filter(g => gd[g] !== 'yok');
+      if (!il.gunler.length) return h.textContent = 'En az bir gün için doz seçin.';
+      if (!il.miktar) il.miktar = gd[il.gunler[0]];
+    } else {
+      delete il.gunDoz;
+      if (!miktarSayi(il.miktar)) return h.textContent = 'Dozu yazın (örn. 1, yarım, çeyrek).';
+    }
     const i = D.ilaclar.findIndex(x => x.id === il.id);
     i >= 0 ? D.ilaclar[i] = il : D.ilaclar.push(il);
     kaydet(); await senkronla(); m.kapat();
@@ -295,7 +329,7 @@ function ayarlarCiz() {
   $('#isim').onchange = e => { D.ayar.isim = e.target.value.trim(); kaydetAyar(); toast('Kaydedildi'); };
   $('#dene').onclick = () => {
     const il = D.ilaclar[0];
-    const metin = (D.ayar.isim ? D.ayar.isim + '. ' : '') + 'İlaç saatiniz geldi. ' + (il ? il.ad + ', ' + dozYazi(il) : 'Coraspin, 1 tablet, tok karnına') + '.';
+    const metin = (D.ayar.isim ? D.ayar.isim + '. ' : '') + 'İlaç saatiniz geldi. ' + (il ? il.ad + ', ' + dozYazi(il, bugun()) : 'Coraspin, 1 tablet, tok karnına') + '.';
     Ilac.sesDene({ metin }).catch(() => toast('Ses çalınamadı'));
   };
 }

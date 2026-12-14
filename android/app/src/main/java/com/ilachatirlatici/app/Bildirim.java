@@ -54,7 +54,7 @@ public class Bildirim {
             baslik = "İlaç saati · " + new SimpleDateFormat("HH:mm", new Locale("tr", "TR")).format(new Date(zaman));
             List<JSONObject> d = Zamanlayici.dozlar(c, zaman);
             StringBuilder b = new StringBuilder();
-            for (JSONObject il : d) { if (b.length() > 0) b.append("\n"); b.append("• ").append(Zamanlayici.dozYazi(il)); }
+            for (JSONObject il : d) { if (b.length() > 0) b.append("\n"); b.append("• ").append(Zamanlayici.dozYazi(il, Zamanlayici.takvim(zaman))); }
             govde = b.length() > 0 ? b.toString() : metin;
         }
         NotificationCompat.Builder nb = new NotificationCompat.Builder(c, KANAL)

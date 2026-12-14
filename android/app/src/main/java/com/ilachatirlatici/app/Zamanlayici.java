@@ -41,8 +41,20 @@ public class Zamanlayici {
         return String.format(java.util.Locale.US, "%04d-%02d-%02d", k.get(Calendar.YEAR), k.get(Calendar.MONTH) + 1, k.get(Calendar.DAY_OF_MONTH));
     }
 
+    /** O güne ait doz: güne göre farklı doz tanımlıysa o günün dozu, yoksa genel doz. */
+    static String gunMiktar(JSONObject il, Calendar gun) {
+        JSONObject gd = il.optJSONObject("gunDoz");
+        if (gd != null && gd.length() > 0) return gd.optString(String.valueOf(gun.get(Calendar.DAY_OF_WEEK) - 1), "");
+        return il.optString("miktar", "");
+    }
+
     static boolean gunUygun(JSONObject ilac, Calendar gun) {
         if (!ilac.optBoolean("aktif", true)) return false;
+        JSONObject gd = ilac.optJSONObject("gunDoz");
+        if (gd != null && gd.length() > 0) {
+            String m = gunMiktar(ilac, gun);
+            if (m.isEmpty() || "yok".equals(m)) return false;
+        }
         String g = ymd(gun);
         String bas = ilac.optString("bas", ""), bit = ilac.optString("bit", "");
         if (!bas.isEmpty() && g.compareTo(bas) < 0) return false;
@@ -108,9 +120,9 @@ public class Zamanlayici {
         return out;
     }
 
-    static String dozYazi(JSONObject il) {
+    static String dozYazi(JSONObject il, Calendar gun) {
         StringBuilder b = new StringBuilder(il.optString("ad"));
-        String m = il.optString("miktar", ""), birim = il.optString("birim", "");
+        String m = gunMiktar(il, gun), birim = il.optString("birim", "");
         if (!m.isEmpty()) b.append(", ").append(m).append(" ").append(birim);
         String k = il.optString("kullanim", "");
         if (!k.isEmpty()) b.append(", ").append(k);
@@ -119,18 +131,26 @@ public class Zamanlayici {
         return b.toString().trim();
     }
 
+    static Calendar takvim(long zaman) {
+        Calendar k = Calendar.getInstance();
+        k.setTimeInMillis(zaman);
+        return k;
+    }
+
     static final String[] SIRA = {"Birinci", "İkinci", "Üçüncü", "Dördüncü", "Beşinci", "Altıncı", "Yedinci", "Sekizinci", "Dokuzuncu", "Onuncu"};
 
     static String konusmaMetni(Context c, long zaman, boolean tekrar) {
         List<JSONObject> d = dozlar(c, zaman);
+        Calendar gun = Calendar.getInstance();
+        gun.setTimeInMillis(zaman);
         String isim = ayar(c).optString("isim", "").trim();
         StringBuilder b = new StringBuilder();
         if (!isim.isEmpty()) b.append(isim).append(". ");
         b.append(tekrar ? "Hatırlatma. İlacınızı henüz içmediniz. " : "İlaç saatiniz geldi. ");
-        if (d.size() == 1) b.append(dozYazi(d.get(0))).append(".");
+        if (d.size() == 1) b.append(dozYazi(d.get(0), gun)).append(".");
         else {
             b.append(d.size()).append(" ilacınız var. ");
-            for (int i = 0; i < d.size(); i++) b.append(i < SIRA.length ? SIRA[i] : (i + 1) + ".").append(": ").append(dozYazi(d.get(i))).append(". ");
+            for (int i = 0; i < d.size(); i++) b.append(i < SIRA.length ? SIRA[i] : (i + 1) + ".").append(": ").append(dozYazi(d.get(i), gun)).append(". ");
         }
         b.append(" İçtiyseniz, İçtim düğmesine basın.");
         return b.toString();
@@ -205,7 +225,7 @@ public class Zamanlayici {
             try {
                 JSONObject k = new JSONObject();
                 k.put("z", zaman).put("id", il.optString("id")).put("ad", il.optString("ad"))
-                        .put("miktar", il.optString("miktar")).put("birim", il.optString("birim"))
+                        .put("miktar", gunMiktar(il, takvim(zaman))).put("birim", il.optString("birim"))
                         .put("durum", "bekliyor").put("t", System.currentTimeMillis());
                 a.put(k);
             } catch (Exception ignored) { }
@@ -229,7 +249,7 @@ public class Zamanlayici {
                 if (!id.equals(il.optString("id"))) continue;
                 try {
                     a.put(new JSONObject().put("z", zaman).put("id", id).put("ad", il.optString("ad"))
-                            .put("miktar", il.optString("miktar")).put("birim", il.optString("birim"))
+                            .put("miktar", gunMiktar(il, takvim(zaman))).put("birim", il.optString("birim"))
                             .put("durum", durum).put("t", System.currentTimeMillis()));
                 } catch (Exception ignored) { }
             }
