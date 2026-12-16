@@ -280,7 +280,7 @@ function gecmisCiz() {
     <h2 class="bas">Günlere göre</h2>
     ${ozet.length ? `<div class="kart">${ozet.map(o => `<details class="gun-ozet" style="display:block"><summary style="display:flex;justify-content:space-between;gap:10px;cursor:pointer;min-height:44px;align-items:center"><b>${esc(tarihYaz(o.t))}</b><span>${o.ic}/${o.top}</span></summary>
       <div class="cubuk" style="margin:6px 0 10px"><i style="width:${Math.round(o.ic / o.top * 100)}%"></i></div>
-      ${o.d.map(x => { const du = dozDurumu(x), k = kayitBul(x.z, x.il.id); return `<div class="kucukyazi" style="display:flex;justify-content:space-between;padding:4px 0"><span>${esc(x.saat)} · ${esc(x.il.ad)}</span><span>${{ icildi: '✓ ' + (k?.t ? saatYaz(k.t) : ''), atlandi: 'Atlandı', kacti: '✗ Kaçırıldı', simdi: 'Bekliyor', gelecek: '' }[du]}</span></div>`; }).join('')}
+      ${o.d.map(x => { const du = dozDurumu(x), k = kayitBul(x.z, x.il.id); return `<div class="kucukyazi" style="display:flex;justify-content:space-between;padding:4px 0"><span>${esc(x.saat)} · ${esc(x.il.ad)}${k?.haber === 'gonderildi' ? ' · 📩 Yakına haber verildi' : k?.haber === 'hata' ? ' · ⚠ SMS gönderilemedi' : ''}</span><span>${{ icildi: '✓ ' + (k?.t ? saatYaz(k.t) : ''), atlandi: 'Atlandı', kacti: '✗ Kaçırıldı', simdi: 'Bekliyor', gelecek: '' }[du]}</span></div>`; }).join('')}
     </details>`).join('')}</div>` : '<p class="mut">Henüz kayıt yok.</p>'}`;
 }
 
@@ -323,14 +323,77 @@ function ayarlarCiz() {
     <div class="grup"><span>Kaç dakikada bir?</span><div class="cipler" data-ayar="aralik">${[5, 10, 15, 30].map(n => `<button class="cip" data-v="${n}" aria-pressed="${+a.aralik === n}">${n} dk</button>`).join('')}</div></div>
     <div class="grup"><span>En fazla kaç kez?</span><div class="cipler" data-ayar="maks">${[0, 1, 2, 3, 5].map(n => `<button class="cip" data-v="${n}" aria-pressed="${+a.maks === n}">${n === 0 ? 'Tekrarlama' : n + ' kez'}</button>`).join('')}</div></div>
   </div>
+  <h2 class="bas">İçilmezse yakınıma haber ver</h2>
+  <div class="kart form" id="yakinKart">
+    <label style="display:flex;align-items:center;gap:12px"><input type="checkbox" id="yakinAc" style="width:28px;height:28px;min-height:0" ${a.yakinHaber ? 'checked' : ''}>İlaç içilmezse SMS gönder</label>
+    <p class="kucukyazi mut" style="margin:0">Tekrar hatırlatmalar bittiği hâlde "İçtim"e basılmazsa, aşağıdaki kişilere telefonunuzdan otomatik SMS gider. Her ilaç saati için en fazla bir kez gönderilir. Hattınızın SMS ücreti uygulanır.</p>
+    <div id="yakinAlan" ${a.yakinHaber ? '' : 'hidden'}>
+      ${[0, 1].map(i => { const y = (a.yakinlar || [])[i] || {}; return `<div class="yakin-satir"><label>${i + 1}. kişinin adı${i ? ' (isteğe bağlı)' : ''}<input data-yad="${i}" value="${esc(y.ad || '')}" placeholder="Örn. Oğlum Mehmet" maxlength="30"></label>
+        <label>Telefon numarası<input data-ytel="${i}" type="tel" inputmode="tel" value="${esc(y.tel || '')}" placeholder="05xx xxx xx xx" maxlength="20"></label></div>`; }).join('')}
+      <p class="kucukyazi" id="yakinOrnek" style="margin:4px 0 12px"></p>
+      <div id="yakinIzin"></div>
+      <button class="btn ikincil" id="smsDene">📩 Deneme SMS'i gönder</button>
+    </div>
+  </div>
   <p class="alt-bilgi">İlaç Hatırlatıcı 1.0<br>Bu uygulama yalnızca hatırlatıcıdır; tıbbi tavsiye vermez. İlaçlarınızı doktorunuzun ve eczacınızın söylediği şekilde kullanın.</p>`;
   const kaydetAyar = async () => { kaydet(); await senkronla(); };
   $('#sesli').onchange = e => { D.ayar.sesli = e.target.checked; kaydetAyar(); };
   $('#isim').onchange = e => { D.ayar.isim = e.target.value.trim(); kaydetAyar(); toast('Kaydedildi'); };
+  yakinBagla(kaydetAyar);
   $('#dene').onclick = () => {
     const il = D.ilaclar[0];
     const metin = (D.ayar.isim ? D.ayar.isim + '. ' : '') + 'İlaç saatiniz geldi. ' + (il ? il.ad + ', ' + dozYazi(il, bugun()) : 'Coraspin, 1 tablet, tok karnına') + '.';
     Ilac.sesDene({ metin }).catch(() => toast('Ses çalınamadı'));
+  };
+}
+
+/* ---------- Yakına SMS ile haber ---------- */
+const telTemiz = t => String(t || '').replace(/[^0-9+]/g, '');
+const telGecerli = t => /^(\+?90)?0?5\d{9}$/.test(telTemiz(t)) || /^\+\d{10,15}$/.test(telTemiz(t));
+function yakinOrnek() {
+  const il = D.ilaclar[0];
+  return `${D.ayar.isim || 'Yakınınız'} saat 09:00 ilacını henüz içmedi: ${il ? il.ad : 'Coraspin'}. Arayıp hatırlatabilirsiniz. (İlaç Hatırlatıcı)`;
+}
+function yakinBagla(kaydetAyar) {
+  const izinYaz = () => {
+    const el = $('#yakinIzin'); if (!el) return;
+    el.innerHTML = native && D.ayar.yakinHaber && izin && izin.sms === false
+      ? `<div class="izin" style="margin-bottom:12px"><span class="i">⚠️</span><div class="bu"><b>SMS izni yok</b><small>İzin verilmezse haber gönderilemez</small></div><button class="btn kucuk" id="smsIzin">İzin ver</button></div>` : '';
+    const b = $('#smsIzin'); if (b) b.onclick = smsIzniAl;
+  };
+  const smsIzniAl = async () => {
+    const r = await Ilac.smsIzniIste().catch(() => ({ izin: false }));
+    if (izin) izin.sms = !!r.izin;
+    if (!r.izin) { toast('SMS izni verilmedi'); await Ilac.ayarAc({ tur: 'uygulama' }).catch(() => { }); }
+    izinYaz(); return r.izin;
+  };
+  const oku = () => {
+    const l = [];
+    [0, 1].forEach(i => {
+      const ad = $(`[data-yad="${i}"]`).value.trim(), tel = $(`[data-ytel="${i}"]`).value.trim();
+      if (ad || tel) l.push({ ad, tel });
+    });
+    return l;
+  };
+  $('#yakinOrnek').innerHTML = '<b>Gidecek mesaj:</b> ' + esc(yakinOrnek());
+  izinYaz();
+  $('#yakinAc').onchange = async e => {
+    D.ayar.yakinHaber = e.target.checked; $('#yakinAlan').hidden = !e.target.checked;
+    if (e.target.checked && native) await smsIzniAl();
+    kaydetAyar();
+  };
+  $$('[data-yad],[data-ytel]').forEach(inp => inp.onchange = () => {
+    const l = oku(), hatali = l.find(y => y.tel && !telGecerli(y.tel));
+    D.ayar.yakinlar = l; kaydetAyar();
+    toast(hatali ? 'Telefon numarasını kontrol edin' : 'Kaydedildi');
+  });
+  $('#smsDene').onclick = async () => {
+    const y = oku().find(x => telGecerli(x.tel));
+    if (!y) return toast('Önce geçerli bir telefon numarası yazın');
+    if (native && !(await smsIzniAl())) return;
+    if (!await onay(`${y.ad || y.tel} kişisine deneme SMS'i gönderilsin mi?`, 'Gönder')) return;
+    try { await Ilac.smsDene({ tel: y.tel, metin: 'Deneme: İlaç Hatırlatıcı, ilaç içilmediğinde size bu numaradan haber verecek.' }); toast('Deneme SMS\'i gönderildi'); }
+    catch (er) { toast('SMS gönderilemedi: ' + (er?.message || '')); }
   };
 }
 

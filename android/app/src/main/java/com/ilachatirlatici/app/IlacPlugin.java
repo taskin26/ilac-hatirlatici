@@ -25,7 +25,8 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.util.Locale;
 
 @CapacitorPlugin(name = "Ilac", permissions = {
-        @Permission(alias = "bildirim", strings = {Manifest.permission.POST_NOTIFICATIONS})
+        @Permission(alias = "bildirim", strings = {Manifest.permission.POST_NOTIFICATIONS}),
+        @Permission(alias = "sms", strings = {Manifest.permission.SEND_SMS})
 })
 public class IlacPlugin extends Plugin {
     private TextToSpeech kontrolTts;
@@ -96,6 +97,7 @@ public class IlacPlugin extends Plugin {
         PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
         r.put("pil", pm.isIgnoringBatteryOptimizations(c.getPackageName()));
         r.put("uretici", Build.MANUFACTURER);
+        r.put("sms", YakinHaber.izinVar(c));
         call.resolve(r);
     }
 
@@ -129,6 +131,30 @@ public class IlacPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("izin", getPermissionState("bildirim") == PermissionState.GRANTED);
         call.resolve(r);
+    }
+
+    @PluginMethod
+    public void smsIzniIste(PluginCall call) {
+        if (getPermissionState("sms") == PermissionState.GRANTED) { JSObject r = new JSObject(); r.put("izin", true); call.resolve(r); return; }
+        requestPermissionForAlias("sms", call, "smsSonuc");
+    }
+
+    @PermissionCallback
+    private void smsSonuc(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("izin", getPermissionState("sms") == PermissionState.GRANTED);
+        call.resolve(r);
+    }
+
+    /** Ayarlardaki "Deneme SMS'i gönder" düğmesi */
+    @PluginMethod
+    public void smsDene(PluginCall call) {
+        String tel = call.getString("tel", "").replaceAll("[^0-9+]", "");
+        String metin = call.getString("metin", "");
+        if (tel.length() < 10) { call.reject("Telefon numarası hatalı"); return; }
+        String h = YakinHaber.gonder(ctx(), tel, metin);
+        if (h != null) { call.reject(h); return; }
+        call.resolve();
     }
 
     @PluginMethod

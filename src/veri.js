@@ -51,7 +51,7 @@ export const yeniId = () => Date.now().toString(36) + Math.random().toString(36)
 
 // ---------- Kalıcı veri ----------
 const ANAHTAR = 'ilac.v1';
-export const VARSAYILAN_AYAR = { sesli: true, tekrarSes: 2, hiz: 0.9, aralik: 10, maks: 3, isim: '' };
+export const VARSAYILAN_AYAR = { sesli: true, tekrarSes: 2, hiz: 0.9, aralik: 10, maks: 3, isim: '', yakinHaber: false, yakinlar: [] };
 
 export const D = { ilaclar: [], ayar: { ...VARSAYILAN_AYAR }, sayilan: {}, kurulum: false };
 
@@ -82,6 +82,8 @@ const sahte = (() => {
     async izinDurumu() { return { bildirim: true, tamAlarm: true, tamEkran: true, pil: true, uretici: 'tarayici' }; },
     async sesKontrol() { return { durum: 'hazir' }; },
     async bildirimIzniIste() { return { izin: true }; },
+    async smsIzniIste() { return { izin: true }; },
+    async smsDene({ tel, metin }) { console.log('SMS', tel, metin); },
     async ayarAc() { },
     async acilisAlarmi() { return { zaman: 0 }; }
   };

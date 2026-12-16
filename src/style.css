@@ -100,3 +100,6 @@ input:focus,select:focus{border-color:var(--ana);outline:none}
 #toast{position:fixed;left:50%;bottom:calc(96px + var(--sab));transform:translate(-50%,20px);opacity:0;background:#10201f;color:#fff;padding:14px 20px;border-radius:14px;font-weight:600;z-index:50;transition:.2s;pointer-events:none;max-width:90vw;text-align:center}
 #toast.goster{opacity:1;transform:translate(-50%,0)}
 .alt-bilgi{text-align:center;color:var(--mut);font-size:14px;padding:24px 0}
+.yakin-satir{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+@media (max-width:420px){.yakin-satir{grid-template-columns:1fr}}
+#yakinAlan[hidden]{display:none}

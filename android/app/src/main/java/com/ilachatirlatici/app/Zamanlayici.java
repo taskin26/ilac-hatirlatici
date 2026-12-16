@@ -257,6 +257,17 @@ public class Zamanlayici {
         kayitlariKaydet(c, a);
     }
 
+    static synchronized void haberIsaretle(Context c, long zaman, String durum) {
+        JSONArray a = kayitlar(c);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject k = a.optJSONObject(i);
+            if (k != null && k.optLong("z") == zaman && "bekliyor".equals(k.optString("durum"))) {
+                try { k.put("haber", durum); } catch (Exception ignored) { }
+            }
+        }
+        kayitlariKaydet(c, a);
+    }
+
     static synchronized boolean bekleyenVar(Context c, long zaman) {
         JSONArray a = kayitlar(c);
         for (int i = 0; i < a.length(); i++) {

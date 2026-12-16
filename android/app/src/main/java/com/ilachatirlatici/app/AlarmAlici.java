@@ -21,12 +21,17 @@ public class AlarmAlici extends BroadcastReceiver {
                 Zamanlayici.bekleyenEkle(c, zaman);
                 KonusmaServisi.baslat(c, zaman, Zamanlayici.konusmaMetni(c, zaman, false));
                 if (maks > 0) Zamanlayici.tekrarKur(c, zaman, 1, simdi + aralik * 60000L);
+                else YakinHaber.kontrolKur(c, zaman, simdi + aralik * 60000L);
                 break;
             case Zamanlayici.ACT_TEKRAR:
                 int sayac = intent.getIntExtra("sayac", 1);
                 if (!Zamanlayici.bekleyenVar(c, zaman)) return;
                 KonusmaServisi.baslat(c, zaman, Zamanlayici.konusmaMetni(c, zaman, true));
                 if (sayac < maks) Zamanlayici.tekrarKur(c, zaman, sayac + 1, simdi + aralik * 60000L);
+                else YakinHaber.kontrolKur(c, zaman, simdi + aralik * 60000L); // son hatırlatmadan sonra
+                break;
+            case YakinHaber.ACT_YAKIN:
+                YakinHaber.calistir(c, zaman);
                 break;
             case Zamanlayici.ACT_ICTIM:
                 Zamanlayici.isaretle(c, zaman, null, "icildi");
